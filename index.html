@@ -1,1 +1,218 @@
-takino
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ブロックブラスト風ゲーム</title>
+<style>
+body {
+  background: #111;
+  color: white;
+  text-align: center;
+  font-family: sans-serif;
+}
+
+.container {
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 20px;
+}
+
+canvas {
+  background: #222;
+}
+
+#score {
+  margin-top: 10px;
+  font-size: 20px;
+}
+</style>
+</head>
+<body>
+
+<h1>ブロックブラスト風ゲーム</h1>
+
+<div class="container">
+  <canvas id="game" width="300" height="600"></canvas>
+  
+  <div>
+    <h3>Next</h3>
+    <canvas id="next" width="120" height="120"></canvas>
+    <div id="score">スコア: 0</div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+
+const nextCanvas = document.getElementById("next");
+const nextCtx = nextCanvas.getContext("2d");
+
+const COLS = 10;
+const ROWS = 20;
+const BLOCK = 30;
+
+let board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+let score = 0;
+
+// ブロック形
+const shapes = [
+  [[1,1,1,1]],
+  [[1,1],[1,1]],
+  [[0,1,0],[1,1,1]],
+  [[1,0,0],[1,1,1]],
+  [[0,0,1],[1,1,1]]
+];
+
+function randomShape() {
+  return shapes[Math.floor(Math.random() * shapes.length)];
+}
+
+function createPiece(shape) {
+  return {
+    shape,
+    x: 3,
+    y: 0
+  };
+}
+
+let nextShape = randomShape();
+let piece = createPiece(randomShape());
+
+function drawBlock(ctx, x, y, size, color="cyan") {
+  ctx.fillStyle = color;
+  ctx.fillRect(x * size, y * size, size-2, size-2);
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  // 盤面
+  board.forEach((row, y) => {
+    row.forEach((val, x) => {
+      if (val) drawBlock(ctx, x, y, BLOCK, "orange");
+    });
+  });
+
+  // 現在ブロック
+  piece.shape.forEach((row, y) => {
+    row.forEach((val, x) => {
+      if (val) drawBlock(ctx, piece.x + x, piece.y + y, BLOCK);
+    });
+  });
+}
+
+function drawNext() {
+  nextCtx.clearRect(0, 0, nextCanvas.width, nextCanvas.height);
+
+  nextShape.forEach((row, y) => {
+    row.forEach((val, x) => {
+      if (val) drawBlock(nextCtx, x, y, 30);
+    });
+  });
+}
+
+function collide() {
+  return piece.shape.some((row, y) => {
+    return row.some((val, x) => {
+      if (!val) return false;
+      let newX = piece.x + x;
+      let newY = piece.y + y;
+      return (
+        newX < 0 ||
+        newX >= COLS ||
+        newY >= ROWS ||
+        (newY >= 0 && board[newY][newX])
+      );
+    });
+  });
+}
+
+function merge() {
+  piece.shape.forEach((row, y) => {
+    row.forEach((val, x) => {
+      if (val) {
+        board[piece.y + y][piece.x + x] = 1;
+      }
+    });
+  });
+}
+
+function clearLines() {
+  let lines = 0;
+  board = board.filter(row => {
+    if (row.every(cell => cell)) {
+      lines++;
+      return false;
+    }
+    return true;
+  });
+
+  while (board.length < ROWS) {
+    board.unshift(Array(COLS).fill(0));
+  }
+
+  if (lines > 0) {
+    score += lines * 100;
+    document.getElementById("score").textContent = "スコア: " + score;
+  }
+}
+
+function spawnPiece() {
+  piece = createPiece(nextShape);
+  nextShape = randomShape();
+  drawNext();
+
+  if (collide()) {
+    alert("ゲームオーバー！");
+    board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
+    score = 0;
+  }
+}
+
+function drop() {
+  piece.y++;
+  if (collide()) {
+    piece.y--;
+    merge();
+    clearLines();
+    spawnPiece();
+  }
+}
+
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") {
+    piece.x--;
+    if (collide()) piece.x++;
+  }
+  if (e.key === "ArrowRight") {
+    piece.x++;
+    if (collide()) piece.x--;
+  }
+  if (e.key === "ArrowDown") {
+    drop();
+  }
+  if (e.key === "ArrowUp") {
+    const rotated = rotate(piece.shape);
+    const old = piece.shape;
+    piece.shape = rotated;
+    if (collide()) piece.shape = old;
+  }
+});
+
+function rotate(matrix) {
+  return matrix[0].map((_, i) => matrix.map(row => row[i])).reverse();
+}
+
+// 初期描画
+drawNext();
+
+setInterval(() => {
+  drop();
+  draw();
+}, 500);
+</script>
+
+</body>
+</html>
