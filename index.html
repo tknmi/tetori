@@ -56,7 +56,6 @@ const BLOCK = 30;
 let board = Array.from({length: ROWS}, () => Array(COLS).fill(0));
 let score = 0;
 
-// ブロック形
 const shapes = [
   [[1,1,1,1]],
   [[1,1],[1,1]],
@@ -88,14 +87,12 @@ function drawBlock(ctx, x, y, size, color="cyan") {
 function draw() {
   ctx.clearRect(0, 0, canvas.width, canvas.height);
 
-  // 盤面
   board.forEach((row, y) => {
     row.forEach((val, x) => {
       if (val) drawBlock(ctx, x, y, BLOCK, "orange");
     });
   });
 
-  // 現在ブロック
   piece.shape.forEach((row, y) => {
     row.forEach((val, x) => {
       if (val) drawBlock(ctx, piece.x + x, piece.y + y, BLOCK);
@@ -113,12 +110,12 @@ function drawNext() {
   });
 }
 
-function collide() {
-  return piece.shape.some((row, y) => {
+function collide(offsetX = 0, offsetY = 0, shape = piece.shape) {
+  return shape.some((row, y) => {
     return row.some((val, x) => {
       if (!val) return false;
-      let newX = piece.x + x;
-      let newY = piece.y + y;
+      let newX = piece.x + x + offsetX;
+      let newY = piece.y + y + offsetY;
       return (
         newX < 0 ||
         newX >= COLS ||
@@ -172,40 +169,56 @@ function spawnPiece() {
 }
 
 function drop() {
-  piece.y++;
-  if (collide()) {
-    piece.y--;
+  if (!collide(0, 1)) {
+    piece.y++;
+  } else {
     merge();
     clearLines();
     spawnPiece();
   }
 }
 
+function rotate(matrix) {
+  return matrix[0].map((_, i) => matrix.map(row => row[i])).reverse();
+}
+
+// ⭐ 回転処理（壁キック対応）
+function tryRotate() {
+  const rotated = rotate(piece.shape);
+  
+  // そのまま置けるならOK
+  if (!collide(0, 0, rotated)) {
+    piece.shape = rotated;
+    return;
+  }
+
+  // 少し左右にずらして試す（壁キック）
+  const offsets = [-1, 1, -2, 2];
+  for (let offset of offsets) {
+    if (!collide(offset, 0, rotated)) {
+      piece.x += offset;
+      piece.shape = rotated;
+      return;
+    }
+  }
+}
+
 document.addEventListener("keydown", e => {
   if (e.key === "ArrowLeft") {
-    piece.x--;
-    if (collide()) piece.x++;
+    if (!collide(-1, 0)) piece.x--;
   }
   if (e.key === "ArrowRight") {
-    piece.x++;
-    if (collide()) piece.x--;
+    if (!collide(1, 0)) piece.x++;
   }
   if (e.key === "ArrowDown") {
     drop();
   }
   if (e.key === "ArrowUp") {
-    const rotated = rotate(piece.shape);
-    const old = piece.shape;
-    piece.shape = rotated;
-    if (collide()) piece.shape = old;
+    tryRotate();
   }
 });
 
-function rotate(matrix) {
-  return matrix[0].map((_, i) => matrix.map(row => row[i])).reverse();
-}
-
-// 初期描画
+// 初期表示
 drawNext();
 
 setInterval(() => {
